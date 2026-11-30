@@ -86,7 +86,9 @@ function Invoke-DoneJobAudit {
 
 if ($MyInvocation.InvocationName -eq '.') { return }
 
-$jobsPath = Join-Path $JobsRoot 'jobs.json'
+$localCfg  = Join-Path $JobsRoot 'jobs.config.local.json'
+$dataDir   = if (Test-Path $localCfg) { (Get-Content $localCfg -Raw | ConvertFrom-Json).dataDir } else { $null }
+$jobsPath = Join-Path ($dataDir ?? $JobsRoot) 'jobs.json'
 if (-not (Test-Path $jobsPath)) { Write-Host "[FAIL] no jobs.json at $jobsPath"; exit 2 }
 $data  = Get-Content $jobsPath -Raw | ConvertFrom-Json
 $repos = Get-RepoMap -Root $JobsRoot

@@ -5,5 +5,8 @@
     "my-repo": { "path": "C:\\path\\to\\your\\repo", "trunk": "main" }
   },
 
-  "_example_port_override": { "port": 7800 }
+  "_example_port_override": { "port": 7800 },
+
+  "_example_dataDir": "Folder holding jobs.json (and, by junction, docs/) when it should live outside this repo. Omit to keep it next to the app.",
+  "dataDir": "C:\\path\\to\\data-folder"
 }

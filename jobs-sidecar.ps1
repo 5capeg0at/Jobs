@@ -50,7 +50,9 @@ $LocalConfigPath = Join-Path $ScriptRoot 'jobs.config.local.json'
 # logic is shared with the tests and $ConfigPath/$LocalConfigPath above are in scope.
 . (Join-Path $ScriptRoot 'config-layering.ps1')
 
-$JobsPath     = Join-Path $ScriptRoot 'jobs.json'          # rich board data store
+# Board data store. dataDir (jobs.config.local.json) puts it outside the repo, e.g. in the lane that owns the data.
+$DataDir      = if ((Get-JobsConfig).PSObject.Properties['dataDir']) { (Get-JobsConfig).dataDir } else { $ScriptRoot }
+$JobsPath     = Join-Path $DataDir 'jobs.json'
 $HtmlPath     = Join-Path $ScriptRoot 'jobs.html'
 $BriefsDir    = Join-Path $env:USERPROFILE '.claude\scheduled-prompts\briefs'
 # The Almanac pages live outside the Almanac repo on purpose: they are per-day
