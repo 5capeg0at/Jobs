@@ -653,3 +653,42 @@ Describe 'Merge-JobUpsert docsAppend (merge, never clobber)' {
         $j.docs[0].name   | Should Be 'SPEC'
     }
 }
+
+Describe 'Get-PrPreviewScript (opt-in PR preview route)' {
+    $script = Join-Path $PSScriptRoot 'fixtures\pr-preview\fake-preview.ps1'
+
+    It 'returns the script path when enabled and the file exists' {
+        $cfg = [pscustomobject]@{ prPreview = [pscustomobject]@{ enabled = $true; script = $script } }
+        Get-PrPreviewScript -Config $cfg | Should Be $script
+    }
+
+    It 'returns null when disabled' {
+        $cfg = [pscustomobject]@{ prPreview = [pscustomobject]@{ enabled = $false; script = $script } }
+        Get-PrPreviewScript -Config $cfg | Should Be $null
+    }
+
+    It 'returns null when the script is missing' {
+        $cfg = [pscustomobject]@{ prPreview = [pscustomobject]@{ enabled = $true; script = (Join-Path $TestDrive 'nope.ps1') } }
+        Get-PrPreviewScript -Config $cfg | Should Be $null
+    }
+
+    It 'returns null when the block is absent' {
+        Get-PrPreviewScript -Config ([pscustomobject]@{}) | Should Be $null
+    }
+}
+
+Describe 'Invoke-PrPreview (runs the preview script for a job branch)' {
+    $script = Join-Path $PSScriptRoot 'fixtures\pr-preview\fake-preview.ps1'
+
+    It 'returns the rendered page, passing repo, branch, base and -NoOpen through' {
+        $r = Invoke-PrPreview -Script $script -RepoPath 'C:\some\repo' -Branch 'feature/x' -Base 'main'
+        $r.ok   | Should Be $true
+        $r.html.Trim() | Should Be '<html>C:\some\repo|feature/x|main|NoOpen=True</html>'
+    }
+
+    It 'reports failure with the script output when it exits non-zero' {
+        $r = Invoke-PrPreview -Script $script -RepoPath 'C:\some\repo' -Branch 'missing' -Base 'main'
+        $r.ok     | Should Be $false
+        $r.output | Should Match "No branch matching 'missing'"
+    }
+}

@@ -18,6 +18,8 @@
     GET  /git/branches?repo=KEY    -> local branches (recent first) for the add-job picker
     GET  /git/log?repo=KEY&branch=NAME -> up to 15 commits (merge-base..branch), each with files
     POST /open                     -> open a linked .html doc in the host's default browser
+    GET  /pr-preview?repo=KEY&branch=NAME -> the branch rendered as a PR-style page (runs the
+                                       external prPreview.script; opt-in via config)
     GET  /poll/{script}            -> read {script}.latest.json (phase, pct, done, status) —
                                        a generic status-file reader
     GET  /briefs/{path}            -> static files from ~/.claude/scheduled-prompts/briefs/
@@ -560,6 +562,63 @@ function Handle-OpenDoc { param($Ctx)
     if (-not (Test-Path -LiteralPath $p)) { Send-Err $Ctx "file not found: $p" 404; return }
     Start-Process -FilePath $p
     Send-Json $Ctx @{opened = $true; path = $p}
+}
+
+# --- PR preview --------------------------------------------------------------------
+# Renders a job's branch as the PR it would become, by shelling out to an external preview
+# script (Show-PrPreview.ps1 in dot-pwsh) and serving the page it writes. Gated by
+# prPreview.enabled + prPreview.script in config, as the script lives outside this repo.
+
+function Get-PrPreviewScript {
+    param($Config)
+    $c = Get-Prop $Config 'prPreview' $null
+    $script = [string](Get-Prop $c 'script')
+    if ((Get-Prop $c 'enabled' $false) -and $script -and (Test-Path -LiteralPath $script -PathType Leaf)) { $script } else { $null }
+}
+
+function Invoke-PrPreview {
+    # Returns {ok, html, output}. -NoOpen matters: without it the script opens the page in
+    # the host's browser as well as handing it back to whoever asked.
+    param([string]$Script, [string]$RepoPath, [string]$Branch, [string]$Base)
+    $outFile = Join-Path (Get-StateDir) "pr-preview-$([guid]::NewGuid().ToString('N')).html"
+    try {
+        $output = & "$PSHOME\pwsh.exe" -NoProfile -File $Script -Repo $RepoPath -Branch $Branch -Base $Base -OutFile $outFile -NoOpen 2>&1
+        $ok = ($LASTEXITCODE -eq 0) -and (Test-Path -LiteralPath $outFile)
+        [pscustomobject]@{
+            ok     = $ok
+            html   = if ($ok) { [IO.File]::ReadAllText($outFile) } else { $null }
+            output = ($output | Out-String).Trim()
+        }
+    } finally {
+        Remove-Item -LiteralPath $outFile -ErrorAction SilentlyContinue
+    }
+}
+
+function Send-Html { param($Ctx, [string]$Html, [int]$Code = 200)
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($Html)
+    $Ctx.Response.StatusCode      = $Code
+    $Ctx.Response.ContentType     = 'text/html; charset=utf-8'
+    $Ctx.Response.ContentLength64 = $bytes.Length
+    $Ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+    $Ctx.Response.OutputStream.Close()
+}
+
+function Handle-GetPrPreview { param($Ctx)
+    # Opened as a plain link in a new tab, so failures come back as a readable page, not JSON.
+    $fail = { param($Msg, $Code)
+        $body = [System.Net.WebUtility]::HtmlEncode($Msg)
+        Send-Html $Ctx "<!doctype html><meta charset=utf-8><title>PR preview failed</title><body style='font:14px system-ui;padding:24px'><h3>PR preview failed</h3><pre style='white-space:pre-wrap'>$body</pre>" $Code
+    }
+    $script = Get-PrPreviewScript (Get-JobsConfig)
+    if (-not $script) { & $fail 'PR preview not enabled (prPreview.enabled + prPreview.script in jobs.config.local.json).' 404; return }
+    $key    = $Ctx.Request.QueryString['repo']
+    $branch = $Ctx.Request.QueryString['branch']
+    $repo   = Resolve-Repo $key
+    if (-not $repo)   { & $fail "unknown repo: $key" 404; return }
+    if (-not $branch) { & $fail 'branch required' 400; return }
+    $trunk = [string](Get-Prop $repo 'trunk' 'master')
+    $r = Invoke-PrPreview -Script $script -RepoPath $repo.path -Branch $branch -Base $trunk
+    if ($r.ok) { Send-Html $Ctx $r.html } else { & $fail $r.output 500 }
 }
 
 # --- dated-artefact static routes ------------------------------------------------
@@ -1153,6 +1212,7 @@ try {
                 '^/git/branches$'         { Handle-GitBranches $ctx; break }
                 '^/git/log$'              { Handle-GitLog $ctx; break }
                 '^/open$'                 { if ($method -eq 'POST') { Handle-OpenDoc $ctx }; break }
+                '^/pr-preview$'           { if ($method -eq 'GET') { Handle-GetPrPreview $ctx }; break }
                 '^/briefs/?(.*)$'         { if ($method -eq 'GET') { Handle-GetBrief $ctx $Matches[1] $BriefsDir }; break }
                 '^/almanac/?(.*)$'        { if ($method -eq 'GET') { Handle-GetAlmanac $ctx $Matches[1] $AlmanacDir }; break }
                 '^/shadow(?:/(state|file/([^/]+)))?$' {

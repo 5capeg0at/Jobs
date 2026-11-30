@@ -9,3 +9,7 @@ docs/
 # Agent worktrees + local tooling state.
 .claude/
 .playwright-cli/
+
+# Work-lane material lives in work-context; this is a junction to it.
+appinsights-monitor/
+.scratch/

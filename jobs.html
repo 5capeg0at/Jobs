@@ -434,6 +434,9 @@ body.narrow .modal.detail #pr-row.open { display:flex; }
 .dsec h4 { font-size:10.5px; color:var(--faint); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:9px;
   display:flex; align-items:center; }
 .dsec h4 .add { margin-left:auto; color:var(--accent); cursor:pointer; text-transform:none; letter-spacing:0; font-size:11px; }
+.dsec h4 a.add { text-decoration:none; }
+.dsec h4 .cbranch + .add { margin-left:10px; }
+.dsec h4 .pr-preview { flex:none; white-space:nowrap; }
 /* notes auto-grow to fit, capped so the docs section (first handover title) still
    peeks out below; past the cap the notes themselves scroll */
 .dnotes { width:100%; background:var(--bg); border:1px solid var(--border-soft); border-radius:11px; color:var(--text);
@@ -552,7 +555,7 @@ body.narrow .modal.detail .dfield.fwide { flex-basis:100%; }
 body.narrow .modal.detail .commit.extra { display:none; }
 body.narrow .modal.detail .commits.expanded .commit.extra { display:block; }
 body.narrow .modal.detail .commits:not(.expanded) .cmore { display:block; }
-body.narrow .modal.detail .dsec h4 .add { display:none; }
+body.narrow .modal.detail .dsec h4 .add:not(.pr-preview) { display:none; }
 body.narrow .modal.detail .commits, body.narrow .modal.detail .docs { max-height:none; }
 body.narrow .dollar, body.slab .dollar { justify-content:stretch; flex-wrap:wrap; }
 body.narrow .dollar .dbtn, body.slab .dollar .dbtn { flex:1; }
@@ -904,6 +907,11 @@ function almanacEnabled() {
 
 function openAlmanac() {
   window.open('/almanac/latest.html', 'jobs-almanac');
+}
+
+// Same opt-in shape: the preview script lives outside this repo (prPreview in config).
+function prPreviewEnabled() {
+  return !!(cfg && cfg.prPreview && cfg.prPreview.enabled);
 }
 
 function applyAlmanacVisibility() {
@@ -1548,7 +1556,9 @@ function openJob(id, opts) {
           </div>
           <div class="dcols">
             <div class="dsec dcol col-commits">
-              <h4>Commits ${j.branch ? `<span class="cbranch">${h(j.repo || '?')} · ${h(j.branch)}</span>` : ''}</h4>
+              <h4>Commits ${j.branch ? `<span class="cbranch">${h(j.repo || '?')} · ${h(j.branch)}</span>` : ''}
+                ${prPreviewEnabled() && j.repo && j.branch ? `<a class="add pr-preview" target="_blank" rel="noopener" title="Preview this branch as a PR"
+                  href="${API}/pr-preview?repo=${encodeURIComponent(j.repo)}&branch=${encodeURIComponent(j.branch)}">Preview PR ↗</a>` : ''}</h4>
               <div class="commits" id="job-commits"></div>
             </div>
             <div class="dsec dcol col-docs">
