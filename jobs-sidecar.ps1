@@ -297,7 +297,7 @@ function Merge-JobUpsert {
         $Existing.status = Get-Prop $Job 'status' $Existing.status
         $Existing.note   = Get-Prop $Job 'note'   $Existing.note
         $Existing.docs   = @(@(Get-Prop $Job 'docs'   (Get-Prop $Existing 'docs' @())) | Where-Object { $_ -ne $null })
-        if ($Job.PSObject.Properties['docsAppend']) { $Existing.docs = Merge-DocsAppend $Existing.docs $Job.docsAppend }
+        if ($Job.PSObject.Properties['docsAppend']) { $Existing.docs = @(Merge-DocsAppend $Existing.docs $Job.docsAppend) }
         $Existing | Add-Member -NotePropertyName updatedAt -NotePropertyValue (Get-Date -Format 'o') -Force
         return $Existing
     }
@@ -315,8 +315,10 @@ function Merge-JobUpsert {
         underminedBy = ConvertTo-BlockedBy (Get-Prop $Job 'underminedBy' @())
         status    = Get-Prop $Job 'status' 'Planned'
         note      = Get-Prop $Job 'note'
-        docs      = if ($Job.PSObject.Properties['docsAppend']) { Merge-DocsAppend @(@(Get-Prop $Job 'docs' @()) | Where-Object { $_ -ne $null }) $Job.docsAppend }
-                    else { @(@(Get-Prop $Job 'docs' @()) | Where-Object { $_ -ne $null }) }
+        # Wrapped because an if used as a value unrolls: a lone doc would be saved as an object, and
+        # the board only renders an array.
+        docs      = @(if ($Job.PSObject.Properties['docsAppend']) { Merge-DocsAppend @(@(Get-Prop $Job 'docs' @()) | Where-Object { $_ -ne $null }) $Job.docsAppend }
+                    else { @(Get-Prop $Job 'docs' @()) | Where-Object { $_ -ne $null } })
         createdAt = (Get-Date -Format 'o')
         updatedAt = (Get-Date -Format 'o')
     }

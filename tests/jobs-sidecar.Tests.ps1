@@ -652,6 +652,29 @@ Describe 'Merge-JobUpsert docsAppend (merge, never clobber)' {
         @($j.docs).Count  | Should Be 1
         $j.docs[0].name   | Should Be 'SPEC'
     }
+
+    # The board only renders docs when it is a JSON array, so a lone doc has to be saved as one.
+    It 'saves a single doc as an array on create' {
+        $body = [pscustomobject]@{ label='new job'; docs=@([pscustomobject]@{ name='SPEC'; path='C:\d\spec.md'; type='md' }) }
+        $j = Merge-JobUpsert -Job $body -Existing $null -NextNum 1
+        ($j.docs -is [array]) | Should Be $true
+        $j.docs[0].name | Should Be 'SPEC'
+    }
+
+    It 'saves a single docsAppend entry as an array on create' {
+        $body = [pscustomobject]@{ label='new job'; docsAppend=@([pscustomobject]@{ name='SPEC'; path='C:\d\spec.md'; type='md' }) }
+        $j = Merge-JobUpsert -Job $body -Existing $null -NextNum 1
+        ($j.docs -is [array]) | Should Be $true
+        $j.docs[0].name | Should Be 'SPEC'
+    }
+
+    It 'saves a single docsAppend entry as an array on update' {
+        $existing = [pscustomobject]@{ id='x'; label='j'; branch='b'; repo='example-repo'; status='Review'; note=''; docs=@() }
+        $body = [pscustomobject]@{ id='x'; docsAppend=@([pscustomobject]@{ name='SPEC'; path='C:\d\spec.md'; type='md' }) }
+        $j = Merge-JobUpsert -Job $body -Existing $existing -NextNum 2
+        ($j.docs -is [array]) | Should Be $true
+        $j.docs[0].name | Should Be 'SPEC'
+    }
 }
 
 Describe 'Get-PrPreviewScript (opt-in PR preview route)' {
